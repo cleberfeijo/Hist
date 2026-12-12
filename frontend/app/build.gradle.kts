@@ -147,3 +147,39 @@ dependencies {
     testImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
+
+// Robolectric: os jars do Android (um por SDK usado nos testes) são baixados
+// pelo Gradle, com cache e retentativas, e entregues ao Robolectric pela
+// propriedade `robolectric.dependency.dir`. Sem isso, o Robolectric baixa os
+// jars do Maven Central durante o próprio teste, e uma falha de rede derruba
+// todas as classes de teste que usam Robolectric (o que aconteceu no CI).
+// Ao subir a versão do Robolectric ou testar outro SDK, atualize os jars em
+// gradle/libs.versions.toml.
+val robolectricSdkJars: Configuration by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+    attributes {
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
+    }
+}
+
+dependencies {
+    addProvider(robolectricSdkJars.name, libs.robolectric.android.all.sdk35)
+    addProvider(robolectricSdkJars.name, libs.robolectric.android.all.sdk30)
+}
+
+val robolectricSdkDir = layout.buildDirectory.dir("robolectric-sdk-jars")
+
+val syncRobolectricSdkJars by tasks.registering(Sync::class) {
+    from(robolectricSdkJars)
+    into(robolectricSdkDir)
+}
+
+tasks.withType<Test>().configureEach {
+    inputs.files(syncRobolectricSdkJars)
+        .withPropertyName("robolectricSdkJars")
+        .withPathSensitivity(PathSensitivity.NAME_ONLY)
+    systemProperty("robolectric.dependency.dir", robolectricSdkDir.get().asFile.absolutePath)
+}
