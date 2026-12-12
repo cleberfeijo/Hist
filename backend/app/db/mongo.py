@@ -69,8 +69,14 @@ async def ensure_indexes(db: AsyncDatabase) -> None:
         ),
     ])
     await db.chat_messages.create_indexes([
-        IndexModel([("room_id", ASCENDING), ("sent_at", DESCENDING)], name="room_sent"),
+        IndexModel(
+            [("room_id", ASCENDING), ("sent_at", DESCENDING), ("_id", DESCENDING)],
+            name="room_sent_id",
+        ),
     ])
+    # Índice antigo (sem o desempate por _id), substituído pelo de cima.
+    if "room_sent" in await db.chat_messages.index_information():
+        await db.chat_messages.drop_index("room_sent")
     ttl = settings.CHAT_HISTORY_RETENTION_DAYS * 86400
     try:
         await db.chat_messages.create_index(

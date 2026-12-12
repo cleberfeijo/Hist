@@ -218,3 +218,33 @@ def test_redis_broker_delivers_between_processes():
         assert received_a == received_b
 
     asyncio.run(scenario())
+
+
+def test_history_keeps_send_order_within_same_millisecond(raw_db):
+    """Regressão: no CI, mensagens no mesmo milissegundo voltavam fora de ordem."""
+    from datetime import UTC, datetime
+
+    from pymongo import AsyncMongoClient
+
+    from app.chat.store import MongoMessageStore
+
+    async def scenario():
+        client = AsyncMongoClient(os.environ["MONGO_URI"], tz_aware=True)
+        try:
+            db = client[os.environ["MONGO_DB"]]
+            await db.chat_messages.delete_many({})
+            store = MongoMessageStore(db)
+            # instantes distintos em microssegundos, iguais em milissegundos;
+            # ids escolhidos para que a ordem alfabética seja a inversa do envio
+            for i, micro in enumerate([123100, 123400, 123700]):
+                sent_at = datetime(2026, 12, 12, 12, 0, 0, micro, tzinfo=UTC)
+                await store.save({"id": f"id-{9 - i}", "room": "sala", "user": {"name": "Ana"},
+                                  "text": f"msg{i}", "sent_at": sent_at.isoformat()}, ObjectId())
+            history = await store.history("sala", limit=10, before=None)
+            assert [m["text"] for m in history] == ["msg0", "msg1", "msg2"]
+            assert [m["id"] for m in history] == ["id-9", "id-8", "id-7"]
+            assert await store.history("sala", limit=2, before=None) == history[1:]
+        finally:
+            await client.close()
+
+    asyncio.run(scenario())

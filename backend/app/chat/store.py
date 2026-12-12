@@ -28,8 +28,12 @@ class MongoMessageStore:
         self._collection = db.chat_messages
 
     async def save(self, event: dict, user_id: ObjectId) -> None:
+        # O MongoDB guarda datas com precisão de milissegundos; mensagens no
+        # mesmo milissegundo empatam em sent_at. O _id (ObjectId, crescente
+        # dentro do processo) serve de desempate para manter a ordem de envio.
         await self._collection.insert_one({
-            "_id": event["id"],
+            "_id": ObjectId(),
+            "message_id": event["id"],
             "room_id": event["room"],
             "user_id": user_id,
             "user_name": event["user"]["name"],
@@ -41,13 +45,13 @@ class MongoMessageStore:
         flt: dict = {"room_id": room_id}
         if before is not None:
             flt["sent_at"] = {"$lt": before}
-        cursor = self._collection.find(flt).sort("sent_at", -1).limit(limit)
+        cursor = self._collection.find(flt).sort([("sent_at", -1), ("_id", -1)]).limit(limit)
         docs = [d async for d in cursor]
         docs.reverse()  # ordem cronológica
         return [
             {
                 "type": "message",
-                "id": d["_id"],
+                "id": d["message_id"],
                 "room": d["room_id"],
                 "user": {"id": str(d["user_id"]) if d.get("user_id") else None, "name": d["user_name"]},
                 "text": d["text"],
