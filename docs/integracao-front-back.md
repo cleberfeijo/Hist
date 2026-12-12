@@ -137,6 +137,20 @@ Proposta de contrato, a confirmar antes de eu fazer a parte do app:
   `409` com `code` `conflict`.
 - *No app hoje:* já trata `409` `conflict` (e `404`) como "Este item já foi revisado".
 
+## 5.1 Situação dos itens (backend, 12/12/2026)
+
+| Item | Situação |
+|---|---|
+| 1. Número de pessoas no chat | **Feito.** `member_count` no `welcome` e no `presence`; presença no Redis (sorted set `hist:chat:presence:{room}`, uma entrada por conexão, renovada a cada 30 s e descartada após 90 s sem renovação, o que dispensa limpeza no boot). `join`/`leave` só nas transições 0↔1 de cada pessoa. |
+| 2. Foto nas sugestões | **Adiado.** Depende de onde guardar as imagens em produção (S3 gratuito tem limites); decidir junto com o deploy na AWS. |
+| 3. Validar as categorias | **Feito.** Lista fixa; outro valor → `422`. |
+| 4. Curiosidade enviada junto com o ponto | **Feito, com uma diferença:** rejeitar o ponto rejeita a curiosidade enviada junto (motivo: "O ponto sugerido foi rejeitado: …"). Aprovar o ponto **não** aprova a curiosidade: ela segue na fila, porque o moderador ainda não leu o texto dela ao aprovar o ponto. |
+| 5. Exclusão de conta pela web | **Adiado** para a etapa da Play Store. |
+| 6. `409` em item já decidido | **Feito.** Só itens `pending` são decididos; caso contrário `409` `conflict`. |
+
+Verificação: `backend/scripts/check_app_contract.py` executa contra a API rodando as mesmas chamadas do
+`HistApi.kt` e do chat, e valida as respostas contra os DTOs do app (ver README, "Testando o contrato com o app").
+
 ## 6. Como testar localmente
 
 1. Na raiz do repositório: `docker compose up -d` (precisa do `.env`, que não vai para o git).

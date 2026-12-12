@@ -157,3 +157,20 @@ def test_patch_cannot_null_required_fields(api: Api):
     lid = api.landmark(name="Original")
     r = api.c.patch(f"/v1/landmarks/{lid}", headers=mod["headers"], json={"name": None, "latitude": None})
     assert r.status_code == 200 and r.json()["name"] == "Original" and r.json()["latitude"] == BASE_LAT
+
+
+def test_category_must_be_one_of_the_app_categories(api: Api):
+    """Item 3: mesma lista do app (Category.kt); qualquer outro valor é 422."""
+    user = api.register()
+    mod = api.moderator()
+    base = {"name": "Ponto", "latitude": BASE_LAT, "longitude": BASE_LON}
+    r = api.c.post("/v1/landmarks", headers=user["headers"], json={**base, "category": "castelo"})
+    assert r.status_code == 422 and r.json()["error"]["details"][0]["field"] == "category"
+    for category in ["igreja", "museu", "monumento", "edificio_historico", "praca", "fortificacao",
+                     "sitio_arqueologico", "ferrovia", "outro"]:
+        r = api.c.post("/v1/landmarks", headers=user["headers"], json={**base, "category": category})
+        assert r.status_code == 201 and r.json()["category"] == category
+    lid = api.landmark()
+    assert api.c.patch(f"/v1/landmarks/{lid}", headers=mod["headers"], json={"category": "xyz"}).status_code == 422
+    r = api.c.patch(f"/v1/landmarks/{lid}", headers=mod["headers"], json={"category": "praca"})
+    assert r.status_code == 200 and r.json()["category"] == "praca"

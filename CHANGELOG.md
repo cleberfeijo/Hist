@@ -4,6 +4,17 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ## [Unreleased]
 
+### Adicionado
+- `member_count` (pessoas na sala) no `welcome` e no `presence` do chat, contado no Redis entre processos;
+  `join`/`leave` só na primeira e na última conexão de cada pessoa.
+- `app.scripts.seed_dev`: dados de exemplo para desenvolvimento (bloqueado em produção).
+- `scripts/check_app_contract.py`: verifica, contra a API rodando, o contrato usado pelo app Android.
+
+### Alterado
+- `category` de pontos aceita apenas a lista fixa do app (`422` para outros valores).
+- Moderação só decide itens `pending`; decidir de novo responde `409 conflict`.
+- Rejeitar um ponto sugerido rejeita também a curiosidade enviada junto com ele.
+
 ## [1.0.0] — 2026-11-08
 
 Reescrita do backend herdado do trabalho de Sistemas Distribuídos para o TCC.

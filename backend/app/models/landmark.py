@@ -1,9 +1,25 @@
 from datetime import datetime
+from enum import StrEnum
 from typing import Annotated
 
 from pydantic import BaseModel, Field, HttpUrl
 
 from app.models.common import ApiModel, ModerationStatus, Source
+
+
+class Category(StrEnum):
+    """Categorias aceitas em pontos históricos (mesma lista do app e do crawler)."""
+
+    IGREJA = "igreja"
+    MUSEU = "museu"
+    MONUMENTO = "monumento"
+    EDIFICIO_HISTORICO = "edificio_historico"
+    PRACA = "praca"
+    FORTIFICACAO = "fortificacao"
+    SITIO_ARQUEOLOGICO = "sitio_arqueologico"
+    FERROVIA = "ferrovia"
+    OUTRO = "outro"
+
 
 Latitude = Annotated[float, Field(ge=-90, le=90)]
 Longitude = Annotated[float, Field(ge=-180, le=180)]
@@ -16,7 +32,7 @@ class LandmarkCreate(ApiModel):
     description: str | None = Field(default=None, max_length=5000)
     latitude: Latitude
     longitude: Longitude
-    category: str | None = Field(default=None, max_length=80)
+    category: Category | None = None
     address: str | None = Field(default=None, max_length=300)
     city: str | None = Field(default=None, max_length=120)
     state: str | None = Field(default=None, max_length=60)
@@ -32,7 +48,7 @@ class LandmarkUpdate(ApiModel):
     description: str | None = Field(default=None, max_length=5000)
     latitude: Latitude | None = None
     longitude: Longitude | None = None
-    category: str | None = Field(default=None, max_length=80)
+    category: Category | None = None
     address: str | None = Field(default=None, max_length=300)
     city: str | None = Field(default=None, max_length=120)
     state: str | None = Field(default=None, max_length=60)

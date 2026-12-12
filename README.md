@@ -36,6 +36,17 @@ O administrador inicial é criado no primeiro boot a partir de `ADMIN_EMAIL` e
 docker compose exec api python -m app.scripts.create_admin pessoa@exemplo.com --name Nome
 ```
 
+Dados de exemplo para desenvolvimento (recusa rodar com `ENV=production`; idempotente):
+
+```bash
+docker compose exec api python -m app.scripts.seed_dev          # cria
+docker compose exec api python -m app.scripts.seed_dev --reset  # remove só os dados de exemplo
+```
+
+Cria 4 contas (`seed.admin`, `seed.moderador`, `seed.ana` e `seed.bruno`, todas `@example.com`, senha
+`senha-dev-123`) e 8 pontos ao redor do centro padrão do app (Rio das Ostras), com curiosidades aprovadas,
+pendentes e rejeitadas. Os textos e coordenadas são de exemplo.
+
 Worker Celery (usado pelo crawler) e RabbitMQ ficam no perfil `worker`:
 
 ```bash
@@ -61,6 +72,16 @@ ruff check app tests
 ```
 
 O GitHub Actions roda lint, testes e build da imagem a cada push em `backend/`.
+
+### Testando o contrato com o app
+
+Com a API no ar e os dados de exemplo criados, este script faz as mesmas chamadas do app
+(`frontend/.../HistApi.kt` e o chat) e valida as respostas contra os modelos que o app espera:
+
+```bash
+cd backend
+python scripts/check_app_contract.py --base http://localhost:8080/v1
+```
 
 ## Papéis e moderação
 

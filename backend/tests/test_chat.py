@@ -90,7 +90,7 @@ def test_chat_broadcast_uses_identity_from_token(api: Api):
 def wa_join(welcome: dict) -> dict:
     # helper: o evento de presença do próprio usuário é igual ao anunciado aos outros
     return {"type": "presence", "event": "join", "room": welcome["room"], "user": welcome["user"],
-            "sent_at": _ANY}
+            "member_count": 1, "sent_at": _ANY}
 
 
 class _Any:
@@ -246,5 +246,58 @@ def test_history_keeps_send_order_within_same_millisecond(raw_db):
             assert await store.history("sala", limit=2, before=None) == history[1:]
         finally:
             await client.close()
+
+    asyncio.run(scenario())
+
+
+def test_member_count_counts_people_not_connections(api: Api):
+    """Item 1: welcome e presence trazem member_count; o mesmo usuário em 2 aparelhos conta 1 vez."""
+    ana = api.register(name="Ana")
+    bia = api.register(name="Bia")
+    lid = api.landmark()
+    with api.c.websocket_connect(_url(lid, ana["access_token"])) as a1:
+        assert a1.receive_json()["member_count"] == 1
+        assert a1.receive_json() == {**wa_join({"room": lid, "user": {"id": ana["user"]["id"], "name": "Ana Teste"}})}
+        with api.c.websocket_connect(_url(lid, ana["access_token"])) as a2:  # segundo aparelho da Ana
+            assert a2.receive_json()["member_count"] == 1
+            with api.c.websocket_connect(_url(lid, bia["access_token"])) as b:
+                assert b.receive_json()["member_count"] == 2
+                joined = a1.receive_json()
+                assert (joined["event"], joined["user"]["name"], joined["member_count"]) == ("join", "Bia Teste", 2)
+                assert a2.receive_json()["event"] == "join"
+                assert b.receive_json()["user"]["name"] == "Bia Teste"
+            left = a1.receive_json()
+            assert (left["event"], left["member_count"]) == ("leave", 1)
+            a2.receive_json()
+        # o segundo aparelho saiu, mas a Ana continua na sala: nenhum "leave" dela
+        a1.send_json({"type": "ping"})
+        assert a1.receive_json() == {"type": "pong"}
+
+
+@pytest.mark.skipif(not os.environ.get("REDIS_URL_TEST"), reason="defina REDIS_URL_TEST para testar o Redis")
+def test_redis_presence_is_shared_and_expires_dead_connections():
+    """Duas instâncias simulam dois processos; registros sem renovação expiram sozinhos."""
+    import time
+
+    from redis import Redis
+
+    from app.chat.presence import ENTRY_TTL_S, KEY_PREFIX, RedisPresence
+
+    room = f"sala-{ObjectId()}"
+
+    async def scenario():
+        p1, p2 = RedisPresence(os.environ["REDIS_URL_TEST"]), RedisPresence(os.environ["REDIS_URL_TEST"])
+        try:
+            assert await p1.join(room, "ana", "c1") == (True, 1)
+            assert await p2.join(room, "bia", "c2") == (True, 2)
+            assert await p2.join(room, "ana", "c3") == (False, 2)   # Ana em outro aparelho/processo
+            assert await p1.leave(room, "ana", "c1") == (False, 2)  # ainda conectada pelo c3
+            # conexão de um processo que caiu: último sinal de vida antigo
+            Redis.from_url(os.environ["REDIS_URL_TEST"]).zadd(KEY_PREFIX + room, {"zumbi|c9": time.time() - ENTRY_TTL_S - 1})
+            assert await p2.join(room, "caio", "c4") == (True, 3)   # o zumbi não conta
+            assert await p2.leave(room, "ana", "c3") == (True, 2)
+        finally:
+            await p1.close()
+            await p2.close()
 
     asyncio.run(scenario())

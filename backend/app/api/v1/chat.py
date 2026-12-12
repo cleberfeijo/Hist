@@ -15,15 +15,17 @@ Cliente -> servidor (JSON):
   {"type": "ping"}
 
 Servidor -> cliente (JSON):
-  {"type": "welcome", ...}      ao entrar
+  {"type": "welcome", ..., "member_count"}   ao entrar
   {"type": "message", "id", "room", "user": {"id", "name"}, "text", "sent_at"}
-  {"type": "presence", "event": "join"|"leave", "room", "user", "sent_at"}
+  {"type": "presence", "event": "join"|"leave", "room", "user", "member_count", "sent_at"}
+      (só na primeira conexão e na última de cada pessoa; member_count conta pessoas)
   {"type": "error", "code", "message"}
   {"type": "pong"}
 
 Códigos de fechamento: 4400 parâmetros inválidos, 4401 não autenticado,
 4403 fora do raio, 4404 ponto inexistente.
 """
+import asyncio
 import json
 import logging
 import uuid
@@ -35,6 +37,7 @@ from fastapi import APIRouter, Query, Request, WebSocket, WebSocketDisconnect
 from app.api.deps import CurrentUser, Db, resolve_user_from_token
 from app.chat.geo import haversine_m
 from app.chat.hub import Connection
+from app.chat.presence import REFRESH_INTERVAL_S
 from app.core.config import get_settings
 from app.core.errors import AppError, Forbidden, NotFound
 from app.db.mongo import get_database
@@ -119,8 +122,13 @@ async def chat_socket(
     author = user_summary(user)
     conn = Connection(websocket=websocket, room=room, user_id=author["id"], user_name=author["name"],
                       latitude=latitude, longitude=longitude)
+    presence = websocket.app.state.chat_presence
+    conn_id = uuid.uuid4().hex
     hub.join(conn)
+    refresher = None
     try:
+        first_connection, member_count = await presence.join(room, author["id"], conn_id)
+        refresher = asyncio.create_task(_keep_presence_alive(presence, room, author["id"], conn_id))
         await websocket.send_json({
             "type": "welcome",
             "room": room,
@@ -130,8 +138,11 @@ async def chat_socket(
             "leave_radius_m": settings.CHAT_LEAVE_RADIUS_M,
             "max_message_length": settings.CHAT_MAX_MESSAGE_LENGTH,
             "history_enabled": store.enabled,
+            "member_count": member_count,
         })
-        await hub.publish(room, _presence("join", room, author))
+        # A mesma pessoa em outro aparelho não é anunciada de novo.
+        if first_connection:
+            await hub.publish(room, _presence("join", room, author, member_count))
         await _receive_loop(websocket, conn, hub, store, user, (lm_lat, lm_lon))
     except WebSocketDisconnect:
         pass
@@ -139,10 +150,24 @@ async def chat_socket(
         logger.exception("Erro inesperado no chat da sala %s", room)
     finally:
         hub.leave(conn)
+        if refresher is not None:
+            refresher.cancel()
         try:
-            await hub.publish(room, _presence("leave", room, author))
+            last_connection, member_count = await presence.leave(room, author["id"], conn_id)
+            if last_connection:
+                await hub.publish(room, _presence("leave", room, author, member_count))
         except Exception:
             logger.exception("Falha ao anunciar saída na sala %s", room)
+
+
+async def _keep_presence_alive(presence, room: str, user_id: str, conn_id: str) -> None:
+    """Renova o registro da conexão; se o processo cair, ele expira sozinho."""
+    while True:
+        await asyncio.sleep(REFRESH_INTERVAL_S)
+        try:
+            await presence.refresh(room, user_id, conn_id)
+        except Exception:
+            logger.exception("Falha ao renovar presença na sala %s", room)
 
 
 async def _receive_loop(websocket, conn: Connection, hub, store, user: dict, landmark_pos) -> None:
@@ -204,8 +229,9 @@ async def _error(websocket: WebSocket, code: str, message: str) -> None:
     await websocket.send_json({"type": "error", "code": code, "message": message})
 
 
-def _presence(event: str, room: str, user: dict) -> dict:
-    return {"type": "presence", "event": event, "room": room, "user": user, "sent_at": utcnow().isoformat()}
+def _presence(event: str, room: str, user: dict, member_count: int) -> dict:
+    return {"type": "presence", "event": event, "room": room, "user": user,
+            "member_count": member_count, "sent_at": utcnow().isoformat()}
 
 
 @router.get(

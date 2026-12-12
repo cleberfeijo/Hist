@@ -76,7 +76,8 @@ async def create_landmark(body: LandmarkCreate, user: CurrentUser, db: Db):
     count = 0
     if body.curiosity:
         await curiosities_repo.create(
-            db, landmark_id=landmark["_id"], text=body.curiosity, author_id=user["_id"], status=status_
+            db, landmark_id=landmark["_id"], text=body.curiosity, author_id=user["_id"], status=status_,
+            with_landmark=True,
         )
         count = 1 if status_ == ModerationStatus.APPROVED else 0
     return LandmarkOut(**{**landmarks_repo.to_out(landmark), "curiosity_count": count})

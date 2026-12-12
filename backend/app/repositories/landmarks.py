@@ -126,11 +126,15 @@ async def update(db: AsyncDatabase, landmark_id: ObjectId, data: dict) -> dict |
 
 async def set_status(
     db: AsyncDatabase, landmark_id: ObjectId, status: ModerationStatus, *,
-    moderator_id: ObjectId, reason: str | None = None,
+    moderator_id: ObjectId, reason: str | None = None, only_if_pending: bool = False,
 ) -> dict | None:
+    """Grava a decisão. Com `only_if_pending`, só altera itens ainda pendentes (devolve None se não)."""
     now = utcnow()
+    flt: dict = {"_id": landmark_id}
+    if only_if_pending:
+        flt["status"] = ModerationStatus.PENDING.value
     return await db.landmarks.find_one_and_update(
-        {"_id": landmark_id},
+        flt,
         {"$set": {
             "status": status.value,
             "rejection_reason": reason,

@@ -7,6 +7,7 @@ from app.api.v1 import auth, chat, curiosities, health, landmarks, moderation, u
 from app.bootstrap import ensure_admin
 from app.chat.broker import build_broker
 from app.chat.hub import ChatHub
+from app.chat.presence import build_presence
 from app.chat.store import build_store
 from app.core.config import Environment, get_settings
 from app.core.errors import register_error_handlers
@@ -21,11 +22,13 @@ async def lifespan(app: FastAPI):
     await ensure_admin(db)
     app.state.chat_store = build_store(settings.CHAT_PERSISTENCE_ENABLED, db)
     app.state.chat_hub = ChatHub(build_broker(settings.REDIS_URL))
+    app.state.chat_presence = build_presence(settings.REDIS_URL)
     await app.state.chat_hub.start()
     try:
         yield
     finally:
         await app.state.chat_hub.stop()
+        await app.state.chat_presence.close()
         await mongo.disconnect()
 
 

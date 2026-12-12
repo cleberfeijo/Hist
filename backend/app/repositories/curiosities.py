@@ -37,10 +37,13 @@ def to_out(doc: dict) -> dict:
 async def create(
     db: AsyncDatabase, *, landmark_id: ObjectId, text: str,
     author_id: ObjectId | None, status: ModerationStatus, source: dict | None = None,
+    with_landmark: bool = False,
 ) -> dict:
     now = utcnow()
     doc = {
         "landmark_id": landmark_id,
+        # Enviada no mesmo POST /landmarks: a rejeição do ponto a rejeita também.
+        "created_with_landmark": with_landmark,
         "text": text,
         "author_id": author_id,
         "source": source,
@@ -75,11 +78,15 @@ async def list_page(
 
 async def set_status(
     db: AsyncDatabase, curiosity_id: ObjectId, status: ModerationStatus, *,
-    moderator_id: ObjectId, reason: str | None = None,
+    moderator_id: ObjectId, reason: str | None = None, only_if_pending: bool = False,
 ) -> dict | None:
+    """Grava a decisão. Com `only_if_pending`, só altera itens ainda pendentes (devolve None se não)."""
     now = utcnow()
+    flt: dict = {"_id": curiosity_id}
+    if only_if_pending:
+        flt["status"] = ModerationStatus.PENDING.value
     updated = await db.curiosities.find_one_and_update(
-        {"_id": curiosity_id},
+        flt,
         {"$set": {
             "status": status.value,
             "rejection_reason": reason,
@@ -95,3 +102,21 @@ async def set_status(
 async def delete(db: AsyncDatabase, curiosity_id: ObjectId) -> bool:
     result = await db.curiosities.delete_one({"_id": curiosity_id})
     return result.deleted_count == 1
+
+
+async def reject_pending_created_with(
+    db: AsyncDatabase, landmark_id: ObjectId, *, moderator_id: ObjectId, reason: str,
+) -> int:
+    """Rejeita as curiosidades pendentes que vieram junto com a sugestão do ponto."""
+    now = utcnow()
+    result = await db.curiosities.update_many(
+        {"landmark_id": landmark_id, "status": ModerationStatus.PENDING.value, "created_with_landmark": True},
+        {"$set": {
+            "status": ModerationStatus.REJECTED.value,
+            "rejection_reason": reason,
+            "moderated_by": moderator_id,
+            "moderated_at": now,
+            "updated_at": now,
+        }},
+    )
+    return result.modified_count

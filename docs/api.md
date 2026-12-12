@@ -64,10 +64,13 @@ TokenResponse:
 | GET | `/landmarks/nearby?lat=&lon=&radius=&limit=` | aprovados, do mais próximo ao mais distante. `radius` padrão 200 m, máx. 50 km |
 | GET | `/landmarks/{id}` | detalhe |
 | GET | `/landmarks/{id}/curiosities` | curiosidades aprovadas, paginadas, mais recentes primeiro |
-| POST | `/landmarks` | sugerir ponto: `{name, latitude, longitude, description?, category?, address?, city?, state?, image_url?, curiosity?}` |
+| POST | `/landmarks` | sugerir ponto: `{name, latitude, longitude, description?, category?, address?, city?, state?, image_url?, curiosity?}`. Se o ponto for rejeitado, a `curiosity` enviada junto é rejeitada também; se for aprovado, ela continua na fila de moderação |
 | POST | `/landmarks/{id}/curiosities` | `{text}` (10–2000) → `pending` |
 | PATCH | `/landmarks/{id}` | moderador |
 | DELETE | `/landmarks/{id}` | admin, ou o autor enquanto não aprovado |
+
+`category` aceita apenas: `igreja`, `museu`, `monumento`, `edificio_historico`, `praca`, `fortificacao`,
+`sitio_arqueologico`, `ferrovia`, `outro` (a mesma lista do app); qualquer outro valor responde `422`.
 
 Item de `/nearby`:
 
@@ -106,6 +109,10 @@ Curiosidade:
 | POST | `/moderation/curiosities/{id}/approve` |
 | POST | `/moderation/curiosities/{id}/reject` — `{reason}` |
 
+Só itens ainda `pending` podem ser decididos. Aprovar ou rejeitar um item já decidido responde
+`409` com `code` `conflict` ("Este item já foi revisado."), por exemplo quando dois moderadores
+decidem o mesmo item.
+
 ## Usuários (admin)
 
 `GET /users?q=`, `GET /users/{id}`, `PATCH /users/{id}` (`{roles?, plan?, is_active?}`), `DELETE /users/{id}`.
@@ -141,17 +148,21 @@ Envie `location` sempre que o GPS atualizar de forma relevante, e `ping` a cada 
 **Servidor → app**
 
 ```json
-{"type": "welcome", "room": "<landmark_id>", "landmark": {"id": "...", "name": "..."},
+{"type": "welcome", "room": "<landmark_id>", "landmark": {"id": "...", "name": "..."}, "member_count": 3,
  "user": {"id": "...", "name": "Ana Souza"}, "join_radius_m": 200, "leave_radius_m": 300,
  "max_message_length": 1000, "history_enabled": false}
 {"type": "message", "id": "<uuid>", "room": "...", "user": {"id": "...", "name": "..."}, "text": "...", "sent_at": "..."}
-{"type": "presence", "event": "join", "room": "...", "user": {...}, "sent_at": "..."}
-{"type": "presence", "event": "leave", "room": "...", "user": {...}, "sent_at": "..."}
+{"type": "presence", "event": "join", "room": "...", "user": {...}, "member_count": 4, "sent_at": "..."}
+{"type": "presence", "event": "leave", "room": "...", "user": {...}, "member_count": 3, "sent_at": "..."}
 {"type": "error", "code": "rate_limited", "message": "..."}
 {"type": "pong"}
 ```
 
 A identidade do remetente vem sempre do token; o app não envia nome de usuário.
+
+`member_count` é o número de **pessoas** na sala (somando todos os processos da API). A mesma pessoa
+conectada em dois aparelhos conta uma vez, e `presence` só é enviado na primeira conexão (`join`) e
+na última (`leave`) de cada pessoa.
 
 **Fechamento da conexão** (antes de fechar, o servidor envia um `error` explicando o motivo):
 
