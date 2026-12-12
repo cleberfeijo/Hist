@@ -154,27 +154,49 @@ dependencies {
 // jars do Maven Central durante o próprio teste, e uma falha de rede derruba
 // todas as classes de teste que usam Robolectric (o que aconteceu no CI).
 // Ao subir a versão do Robolectric ou testar outro SDK, atualize os jars em
-// gradle/libs.versions.toml.
-val robolectricSdkJars: Configuration by configurations.creating {
-    isCanBeConsumed = false
-    isCanBeResolved = true
-    isTransitive = false
-    attributes {
-        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
-        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
-    }
+// gradle/libs.versions.toml e na lista abaixo.
+val robolectricSdkJars = listOf(
+    libs.robolectric.android.all.sdk35,
+    libs.robolectric.android.all.sdk30,
+)
+
+// Uma configuração por jar: todos são versões do mesmo artefato
+// (org.robolectric:android-all-instrumented), e numa configuração só o Gradle
+// resolveria o "conflito" mantendo apenas a versão mais nova.
+val robolectricSdkJarConfigurations = robolectricSdkJars.mapIndexed { index, jar ->
+    configurations.create("robolectricSdkJar$index") {
+        isCanBeConsumed = false
+        isCanBeResolved = true
+        isTransitive = false
+        attributes {
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+            attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
+        }
+    }.also { configuration -> dependencies.addProvider(configuration.name, jar) }
 }
 
-dependencies {
-    addProvider(robolectricSdkJars.name, libs.robolectric.android.all.sdk35)
-    addProvider(robolectricSdkJars.name, libs.robolectric.android.all.sdk30)
+// Nomes de arquivo que o Robolectric procura: <artifactId>-<versão>.jar.
+val expectedRobolectricSdkJarNames = robolectricSdkJars.map { jar ->
+    jar.get().let { "${it.name}-${it.version}.jar" }
 }
 
 val robolectricSdkDir = layout.buildDirectory.dir("robolectric-sdk-jars")
 
 val syncRobolectricSdkJars by tasks.registering(Sync::class) {
-    from(robolectricSdkJars)
+    from(robolectricSdkJarConfigurations)
     into(robolectricSdkDir)
+    val expectedNames = expectedRobolectricSdkJarNames
+    val outputDir = robolectricSdkDir
+    doLast {
+        val dir = outputDir.get().asFile
+        val missing = expectedNames.filterNot { dir.resolve(it).isFile }
+        if (missing.isNotEmpty()) {
+            throw GradleException(
+                "Jars do Robolectric ausentes em $dir: $missing. " +
+                    "Confira as versões em gradle/libs.versions.toml.",
+            )
+        }
+    }
 }
 
 tasks.withType<Test>().configureEach {
