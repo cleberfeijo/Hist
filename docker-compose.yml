@@ -27,7 +27,9 @@ services:
     restart: unless-stopped
 
   mongo:
-    image: mongo:8.0
+    # 7.0 em vez de 8.x: o MongoDB 8 se recusa a iniciar em kernel Linux
+    # 6.19–7.0.13 (https://jira.mongodb.org/browse/SERVER-121912).
+    image: mongo:7.0
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}

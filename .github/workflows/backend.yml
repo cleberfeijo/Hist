@@ -23,7 +23,9 @@ jobs:
       # termos os logs dos containers caso algo falhe.
       - name: Subir MongoDB e Redis
         run: |
-          docker run -d --name mongo -p 27017:27017 mongo:8.0
+          # MongoDB 7.0: o 8.x não inicia em kernel Linux 6.19–7.0.13, usado
+          # pelos runners do GitHub (https://jira.mongodb.org/browse/SERVER-121912).
+          docker run -d --name mongo -p 27017:27017 mongo:7.0
           docker run -d --name redis -p 6379:6379 redis:7-alpine
 
       - uses: actions/setup-python@v5
