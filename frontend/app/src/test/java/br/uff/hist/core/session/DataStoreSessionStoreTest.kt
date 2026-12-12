@@ -146,7 +146,11 @@ class DataStoreSessionStoreTest {
                 transform(emptyPreferences())
         }
         val store = DataStoreSessionStore(broken, scope)
-        withTimeout(10_000) { store.awaitLoaded() }
+        // Dentro de runTest, withTimeout usa o relógio virtual: enquanto o teste espera a
+        // leitura que roda em Dispatchers.IO, o agendador fica ocioso, avança os 10 s na hora
+        // e o timeout dispara antes de a leitura terminar (falhava no CI, mais lento).
+        // Em Dispatchers.Default o timeout volta a contar tempo real.
+        withContext(Dispatchers.Default) { withTimeout(10_000) { store.awaitLoaded() } }
         assertNull(store.session.value)
         assertEquals(ThemePreference.SYSTEM, store.theme.first())
         assertFalse(store.locationOnboardingDone.first())
