@@ -7,8 +7,12 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -51,7 +55,12 @@ class MainActivity : ComponentActivity() {
                 onDispose {}
             }
             HistTheme(loaded) {
-                HistNavHost()
+                // Fundo e cor de texto do tema do APP em todas as telas. Sem isto, telas sem Scaffold
+                // (login, cadastro, onboarding) mostravam o fundo da janela, que segue o tema do SISTEMA:
+                // com o app em modo escuro e o sistema claro, ficava fundo claro com texto claro.
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    HistNavHost()
+                }
             }
         }
     }

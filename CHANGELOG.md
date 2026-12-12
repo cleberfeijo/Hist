@@ -15,6 +15,11 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 - Moderação só decide itens `pending`; decidir de novo responde `409 conflict`.
 - Rejeitar um ponto sugerido rejeita também a curiosidade enviada junto com ele.
 
+### Corrigido
+- App: com o tema escuro escolhido no app e o sistema em modo claro, as telas de login, cadastro e
+  permissão de localização ficavam com fundo claro e texto claro. A navegação agora fica dentro de uma
+  `Surface` com o fundo do tema do app (`MainActivity`).
+
 ## [1.0.0] — 2026-11-08
 
 Reescrita do backend herdado do trabalho de Sistemas Distribuídos para o TCC.
